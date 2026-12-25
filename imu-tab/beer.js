@@ -6,7 +6,7 @@ let bCal=false,bT=0,bTest=[],bKey='',bSaved=bGet(BK.cal),bLog=bGet(BK.log),B=bGe
 if(!vec(bSaved?.rest,3)||!vec(bSaved?.drink,3))bSaved=null;if(!Array.isArray(bLog))bLog=[];if(!B||!Number.isFinite(B.start)||!Array.isArray(B.sips)||!(B.glass>=1))B=null;
 if(bSaved)S.load(bSaved);
 const inGlass=()=>B.sips.filter(s=>s[2]===B.glass).length,bAwake=()=>bCal||!!B;
-function sipFeed(t,q,gyro){if(!bCal&&!bSaved)return;if(t-bT>1000)S.gap();bT=t;const e=S.update(t,q,gyro);
+function sipFeed(t,q,gyro){if(!bCal&&(!bSaved||N||!B&&$('beer').hidden))return;if(t-bT>1000)S.gap();bT=t;const e=S.update(t,q,gyro);
  if(e==='arm'){S.waitUntil=t+3000;beep(660)}
  else if(e==='press'){beep(880,2);bCal=false;bSaved={...S.save(),at:Date.now()};bPut(BK.cal,bSaved);if(!B)relax()}
  else if(e==='sip'){if(B){B.sips.push([Date.now(),+S.last.toFixed(1),B.glass]);bPut(BK.now,B)}else{bTest.push(S.last);beep(990)}}}
@@ -14,7 +14,7 @@ function bStop(){if(!bCal)return;bCal=false;if(bSaved)S.load(bSaved);else S.rese
 $('br-conn').onclick=()=>$('im-conn').click();
 $('br-cal').onclick=()=>{if(bCal)return bStop();if(!on)return note('เชื่อมต่อบอร์ด IMU ก่อน แล้วค่อยคาลิเบรต');const go=()=>{if(!on)return;note('');bCal=true;bT=performance.now();S.reset();S.waitUntil=bT+8000;sound();awake();dirty=true};bSaved?askFirst('คาลิเบรตใหม่แทนค่าที่บันทึกไว้ใช่ไหม','คาลิเบรตใหม่',go):go()};
 $('br-main').onclick=()=>{if(!bSaved)return $('br-cal').click();
- if(!B)return askFirst('เริ่มใช้จริง และบันทึกทุกจิบใช่ไหม','เริ่มใช้จริง',()=>{B={start:Date.now(),sips:[],glass:1};bPut(BK.now,B);bTest=[];awake();dirty=true});
+ if(!B&&N)return note('กำลังบันทึกการวิ่งอยู่ จบการวิ่งในแท็บวิ่งก่อน');note('');if(!B)return askFirst('เริ่มใช้จริง และบันทึกทุกจิบใช่ไหม','เริ่มใช้จริง',()=>{B={start:Date.now(),sips:[],glass:1};bPut(BK.now,B);bTest=[];awake();dirty=true});
  askFirst(`หมดแก้วที่ ${B.glass} แล้วเริ่มแก้วใหม่ใช่ไหม`,'แก้วใหม่',()=>{B.glass++;bPut(BK.now,B);dirty=true})};
 $('br-undo').onclick=()=>askFirst('ลบจิบล่าสุดใช่ไหม','ลบ',()=>{if(B){const s=B.sips.pop();if(s)B.glass=Math.max(B.glass,s[2]);bPut(BK.now,B)}else bTest.pop();dirty=true});
 $('br-end').onclick=()=>askFirst('จบการดื่มและบันทึกใช่ไหม','จบและบันทึก',()=>{if(!B)return;const glasses=B.glass-(inGlass()?0:1);

@@ -3,14 +3,14 @@
 const $=i=>document.getElementById(i),SVC='95b2d622-a5ab-4c68-b4dc-0043c8845ce7',CHR='95b2d623-a5ab-4c68-b4dc-0043c8845ce7',SPAN=10000,D=180/Math.PI;
 let dev=null,on=false,want=false,tries=0,rt=0,last=0,busy=false,rows=[],yaw0=0,az=-.6,el=.45,dirty=true;
 /*PRESS*/
-const state=t=>{$('im-state').textContent=$('br-state').textContent=t},note=t=>{for(const i of['im-note','br-note']){$(i).hidden=!t;$(i).textContent=t||''}};
+const state=t=>{$('im-state').textContent=$('br-state').textContent=$('rn-state').textContent=t},note=t=>{for(const i of['im-note','br-note','rn-note']){$(i).hidden=!t;$(i).textContent=t||''}};
 const wrap=a=>((a+180)%360+360)%360-180;
 // row: time, q wxyz, accel xyz, gyro xyz, roll, pitch, yaw
 function onData(ev){const d=ev.target.value;if(d.byteLength<20)return;const v=i=>d.getInt16(i*2,true),q=[0,1,2,3].map(i=>v(i)/30000),[w,x,y,z]=q,now=performance.now();
  rows.push([now,...q,v(4)/1000,v(5)/1000,v(6)/1000,v(7)/50,v(8)/50,v(9)/50,Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y))*D,Math.asin(Math.max(-1,Math.min(1,2*(w*y-z*x))))*D,Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))*D]);
- {const g=rows[rows.length-1].slice(8,11);feed(now,q,g);sipFeed(now,q,g)}
+ {const g=rows[rows.length-1].slice(8,11);feed(now,q,g);sipFeed(now,q,g);runFeed(now,q,g)}
  while(rows.length&&rows[0][0]<now-SPAN)rows.shift();if(!last||now-last>2000)state('เชื่อมต่อแล้ว '+(dev?.name||''));last=now;dirty=true}
-function ui(){for(const i of['im-conn','br-conn']){$(i).textContent=dev?'ยกเลิกการเชื่อมต่อ':'เชื่อมต่อบอร์ด IMU';$(i).className='btn'+(dev?' q':'')}dirty=true}
+function ui(){for(const i of['im-conn','br-conn','rn-conn']){$(i).textContent=dev?'ยกเลิกการเชื่อมต่อ':'เชื่อมต่อบอร์ด IMU';$(i).className='btn'+(dev?' q':'')}dirty=true}
 async function link(){const d=dev,g=await d.gatt.connect(),c=await(await g.getPrimaryService(SVC)).getCharacteristic(CHR);
  if(dev!==d){try{d.gatt.disconnect()}catch{}return} // cancelled meanwhile
  c.removeEventListener('characteristicvaluechanged',onData);c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications();on=want=true;tries=0;last=0;state('เชื่อมต่อแล้ว รอค่าแรก');ui()}
@@ -24,7 +24,7 @@ async function connect(){if(busy)return;
   dev=d;state('กำลังเชื่อมต่อ '+(d.name||'')+'…');ui();await link()}
  catch(e){if(!on){const d=dev;dev=null;want=false;try{d?.gatt?.disconnect()}catch{}state('ยังไม่ได้เชื่อมต่อบอร์ด');ui();note(e?.name==='NotFoundError'?'ไม่ได้เลือกบอร์ด เช็กว่าบอร์ดมีไฟ และไม่มีเครื่องอื่นต่ออยู่ แล้วลองใหม่':'ต่อไม่สำเร็จ ลองใหม่อีกครั้ง ('+(e?.name||'Error')+')')}}
  busy=false}
-function disconnect(){stopCal();bStop();want=on=false;clearTimeout(rt);const d=dev;dev=null;try{d?.gatt?.disconnect()}catch{}rows=[];last=0;dirty=true;state('ยกเลิกการเชื่อมต่อแล้ว');ui()}
+function disconnect(){stopCal();bStop();rStop();want=on=false;clearTimeout(rt);const d=dev;dev=null;try{d?.gatt?.disconnect()}catch{}rows=[];last=0;dirty=true;state('ยกเลิกการเชื่อมต่อแล้ว');ui()}
 $('im-conn').onclick=()=>!dev?connect():T.step==='run'&&cal?askFirst('ยกเลิกการเชื่อมต่อ และล้างผลที่นับไว้ใช่ไหม','ยกเลิกการเชื่อมต่อ',()=>{if(dev)disconnect()}):disconnect();
 
 // Exercise calibration and tracking; the maths is in tools/press.js. GET, WAIT: ms to get ready for pose 1 and pose 2
@@ -32,7 +32,7 @@ let T=new PressTracker();const GET=()=>elbow()?5000:10000,WAIT=()=>elbow()?10000
 let cal=false,tnow=0,gap=false,audio=null,lock=null;
 const askFirst=(...detail)=>dispatchEvent(new CustomEvent('ask-first',{detail}));
 const beep=(f,n=1)=>{if(audio?.state!=='running')return;for(let i=0;i<n;i++){const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.2;o.frequency.value=f;g.gain.value=.2;o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.12)}};
-const busyNow=()=>cal||bAwake();
+const busyNow=()=>cal||bAwake()||rAwake();
 async function awake(){if(!busyNow()||lock||document.hidden)return;try{const l=lock=await navigator.wakeLock.request('screen');l.addEventListener('release',()=>{if(lock===l)lock=null});if(!busyNow())l.release()}catch{lock=null}}
 function relax(){if(!busyNow())lock?.release().catch(()=>{})}
 function sound(){try{audio??=new(window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}}
@@ -95,6 +95,7 @@ function press(){const s=cal?T.step:'',w=Math.ceil((T.waitUntil-tnow)/1000),r=T.
  $('cp-rows').innerHTML=T.reps.slice(-6).reverse().map(r=>`<tr><td>${r.n}</td><td>${E?r.elbow.toFixed(0)+'°':pct(r.depth)}</td><td>${r.down.toFixed(1)} วิ</td><td>${r.pause.toFixed(1)} วิ</td><td>${r.up.toFixed(1)} วิ</td><td>${r.deep?'✓ ดี':E?'△ ตื้น':'△ ไม่สุด'}</td></tr>`).join('');
  if(E)drawFigure(...ctx($('cp-fig')),T,{body:C.soft,hot:C.s1,ink:C.ink,soft:C.soft},'สีฟ้า: แขนที่วัดจริง  สีเทา: ภาพจำลอง')}
 /*BEER*/
+/*RUN*/
 document.addEventListener('visibilitychange',()=>{awake();if(!document.hidden&&want&&dev&&!on){tries=0;retry()}});
 
 function ctx(c){const k=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}
@@ -119,7 +120,7 @@ function view(r){const[g,w,h]=ctx($('im-3d')),S=Math.min(w,h)*.28,ca=Math.cos(az
  const top=dot(rot(q,[0,0,1]),F)>0,chip=()=>box(.28,.28,.06,.18,C.chip);axes.filter(x=>dot(x.v,F)<0).forEach(arrow);if(!top)chip();box(1,.7,-.06,.06,C.pcb);if(top)chip();axes.filter(x=>dot(x.v,F)>=0).forEach(arrow)}
 const deg=v=>(Math.abs(v)<.05?0:v).toFixed(1)+'°';
 function legend(id,r,i,n){$(id).innerHTML=['X','Y','Z'].map((a,k)=>`<span><i class="key" style="background:var(--s${k+1})"></i>${a} <b>${r?r[i+k].toFixed(n):'--'}</b></span>`).join('')}
-(function draw(){requestAnimationFrame(draw);if(!dirty)return;if(!$('beer').hidden){dirty=false;return beer()}if($('imu').hidden)return;dirty=false;colors();press();const r=rows[rows.length-1],t1=r?r[0]:0;view(r);
+(function draw(){requestAnimationFrame(draw);if(!dirty)return;if(!$('beer').hidden){dirty=false;return beer()}if(!$('run').hidden){dirty=false;return running()}if($('imu').hidden)return;dirty=false;colors();press();const r=rows[rows.length-1],t1=r?r[0]:0;view(r);
  $('im-r').textContent=r?deg(r[11]):'--';$('im-p').textContent=r?deg(r[12]):'--';$('im-y').textContent=r?deg(wrap(r[13]-yaw0)):'--';
  legend('im-l1',r,5,2);legend('im-l2',r,8,1);plot($('im-c0'),11,180,t1);plot($('im-c1'),5,1.5,t1);plot($('im-c2'),8,10,t1)})();
 setInterval(()=>{const s=last?performance.now()-last:0,old=s>2000;$('im-live').classList.toggle('old',old);if(old&&on)state('ไม่ได้รับค่าจากบอร์ดมา '+Math.round(s/1000)+' วินาที')},1000);
