@@ -1,0 +1,24 @@
+<div id="imu" hidden>
+<div class="field"><div class="in"><h2>IMU สด</h2><p id="im-state" role="status">ยังไม่ได้เชื่อมต่อบอร์ด</p></div></div>
+<div class="in"><p class="im-note" id="im-note" role="alert" hidden></p>
+<button class="btn" id="im-conn">เชื่อมต่อบอร์ด IMU</button>
+<h2>คาลิเบรตท่าออกกำลังกาย</h2>
+<label id="cp-el">ท่า <select id="cp-ex"></select></label>
+<div class="im-step" id="cp-step" role="status"><b id="cp-title"></b><span id="cp-text"></span><div class="im-bar" id="cp-bar" hidden><i></i></div></div>
+<svg id="cp-pose" class="fig im-pose" viewBox="0 0 220 170" role="img" aria-label="ภาพท่า"></svg>
+<button class="btn" id="cp-quick" hidden></button>
+<button class="btn" id="cp-cal">เริ่มคาลิเบรต</button>
+<p class="soft" id="cp-saved" hidden></p>
+<div id="cp-run" hidden><div class="ang"><div>จำนวนครั้ง<b id="cp-reps">0</b></div><div><span id="cp-l1"></span><b id="cp-elbow">--</b></div><div><span id="cp-l2"></span><b id="cp-depth">--</b></div></div>
+<canvas id="cp-fig" role="img" aria-label="ท่าทางโดยประมาณ"></canvas>
+<table class="im-tab" id="cp-tab" hidden><thead><tr><th>ครั้ง</th><th id="cp-h1"></th><th id="cp-h2"></th><th>ค้าง</th><th id="cp-h3"></th><th>ระยะ</th></tr></thead><tbody id="cp-rows"></tbody></table>
+<label id="cp-tl">มุมศอกเป้าหมาย <select id="cp-target"><option value="100">80°</option><option value="90" selected>90°</option><option value="80">100°</option></select></label>
+<button class="btn q" id="cp-clear">เริ่มเซ็ตใหม่ (นับจาก 0)</button>
+<p class="soft">วัดจริงเฉพาะส่วนของร่างกายที่ติดเซ็นเซอร์ ส่วนอื่นเป็นภาพจำลอง จึงบอกไม่ได้ว่าท่าถูกต้องทั้งตัว ห้ามใช้แทนการดูแลความปลอดภัย</p></div>
+<h2>ค่าเซ็นเซอร์</h2><div id="im-live"><canvas id="im-3d" role="img" aria-label="ทิศทางของบอร์ดแบบ 3 มิติ"></canvas>
+<div class="ang"><div><i class="key" style="background:var(--s1)"></i>Roll<b id="im-r">--</b></div><div><i class="key" style="background:var(--s2)"></i>Pitch<b id="im-p">--</b></div><div><i class="key" style="background:var(--s3)"></i>Yaw<b id="im-y">--</b></div></div>
+<button class="btn q" id="im-zero">ตั้ง Yaw เป็นศูนย์</button>
+<h2>มุม (°)</h2><canvas class="pl" id="im-c0" role="img" aria-label="กราฟมุม"></canvas>
+<h2>ความเร่ง (g)</h2><div class="lg" id="im-l1"></div><canvas class="pl" id="im-c1" role="img" aria-label="กราฟความเร่ง"></canvas>
+<h2>ความเร็วเชิงมุม (°/s)</h2><div class="lg" id="im-l2"></div><canvas class="pl" id="im-c2" role="img" aria-label="กราฟความเร็วเชิงมุม"></canvas></div>
+<p class="soft">กราฟแสดง 10 วินาทีล่าสุด ค่า IMU ไม่ถูกบันทึก Yaw จะค่อยๆ เลื่อนเอง เพราะเซ็นเซอร์นี้ไม่มีเข็มทิศ</p></div></div>
