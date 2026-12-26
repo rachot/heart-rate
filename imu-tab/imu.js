@@ -4,13 +4,14 @@ const $=i=>document.getElementById(i),SVC='95b2d622-a5ab-4c68-b4dc-0043c8845ce7'
 let dev=null,on=false,want=false,tries=0,rt=0,last=0,busy=false,rows=[],yaw0=0,az=-.6,el=.45,dirty=true;
 /*PRESS*/
 const state=t=>{$('im-state').textContent=$('br-state').textContent=$('rn-state').textContent=t},note=t=>{for(const i of['im-note','br-note','rn-note']){$(i).hidden=!t;$(i).textContent=t||''}};
-// Two sensors: 'l' and 'r'. src: the one that the IMU and beer tabs use. A board without a side in its name counts as right
-const SIDE={l:'ซ้าย',r:'ขวา'},heard={l:-1e9,r:-1e9},sideOf=c=>c.uuid===CHR2?'r':/left/i.test(dev?.name||'')?'l':'r',fresh1=s=>performance.now()-heard[s]<1000,linkText=()=>'เชื่อมต่อแล้ว '+(dev?.name||'')+' · ซ้าย '+(fresh1('l')?'✓':'✗')+' · ขวา '+(fresh1('r')?'✓':'✗');
+// Two sensors: 'l' and 'r'. src: the one that the IMU and beer tabs use. A board that passes on a second sensor is the left one, whatever name the phone remembers; else the name tells, else right
+const SIDE={l:'ซ้าย',r:'ขวา'},heard={l:-1e9,r:-1e9},fresh1=s=>performance.now()-heard[s]<1000,linkText=()=>'เชื่อมต่อแล้ว '+(dev?.name||'')+' · ซ้าย '+(fresh1('l')?'✓':'✗')+' · ขวา '+(fresh1('r')?'✓':'✗');
 let src='r';try{if(localStorage.getItem('imu:src')==='l')src='l'}catch{}
 const own=()=>src==='l'?':l':''; // each board has its own calibrations
 const wrap=a=>((a+180)%360+360)%360-180;
 // row: time, q wxyz, accel xyz, gyro xyz, roll, pitch, yaw
-function onData(ev){const d=ev.target.value;if(d.byteLength<20)return;const v=i=>d.getInt16(i*2,true),q=[0,1,2,3].map(i=>v(i)/30000),[w,x,y,z]=q,now=performance.now(),side=sideOf(ev.target),g=[v(7)/50,v(8)/50,v(9)/50];
+const fromL=ev=>onData(ev,'l'),fromR=ev=>onData(ev,'r');let since=0;
+function onData(ev,side){const d=ev.target.value;if(d.byteLength<20)return;const v=i=>d.getInt16(i*2,true),q=[0,1,2,3].map(i=>v(i)/30000),[w,x,y,z]=q,now=performance.now(),g=[v(7)/50,v(8)/50,v(9)/50];
  heard[side]=now;runFeed(side,now,q,g);if(side!==src)return;
  rows.push([now,...q,v(4)/1000,v(5)/1000,v(6)/1000,v(7)/50,v(8)/50,v(9)/50,Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y))*D,Math.asin(Math.max(-1,Math.min(1,2*(w*y-z*x))))*D,Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))*D]);
  feed(now,q,g);sipFeed(now,q,g);
@@ -18,7 +19,10 @@ function onData(ev){const d=ev.target.value;if(d.byteLength<20)return;const v=i=
 function ui(){for(const i of['im-conn','br-conn','rn-conn']){$(i).textContent=dev?'ยกเลิกการเชื่อมต่อ':'เชื่อมต่อบอร์ด IMU';$(i).className='btn'+(dev?' q':'')}dirty=true}
 async function link(){const d=dev,g=await d.gatt.connect(),sv=await g.getPrimaryService(SVC),cs=[await sv.getCharacteristic(CHR)];try{cs.push(await sv.getCharacteristic(CHR2))}catch{} // only uNR-Left has the second one
  if(dev!==d){try{d.gatt.disconnect()}catch{}return} // cancelled meanwhile
- for(const c of cs){c.removeEventListener('characteristicvaluechanged',onData);c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications()}on=want=true;tries=0;last=0;state('เชื่อมต่อแล้ว รอค่าแรก');ui()}
+ const own1=cs[1]||/left/i.test(d.name||'')?fromL:fromR,E='characteristicvaluechanged';
+ for(const[i,c]of cs.entries()){c.removeEventListener(E,fromL);c.removeEventListener(E,fromR);c.addEventListener(E,i?fromR:own1);
+  if(!i)await c.startNotifications();else try{await Promise.race([c.startNotifications(),new Promise(z=>setTimeout(z,4000))])}catch{}} // the left sensor must work even if this one does not
+ if(dev!==d)return;since=performance.now();heard.l=heard.r=-1e9;on=want=true;tries=0;last=0;state('เชื่อมต่อแล้ว รอค่าแรก');ui()}
 function retry(){clearTimeout(rt);if(!want||!dev)return;state('หลุดจากบอร์ด กำลังต่อใหม่…');rt=setTimeout(async()=>{if(!want||on)return;try{await link()}catch{tries++;retry()}},Math.min(15000,1000*2**tries))}
 async function connect(){if(busy)return;
  if(!window.isSecureContext)return note('หน้านี้ต้องเปิดผ่าน https:// ถึงจะใช้บลูทูธได้');
@@ -131,7 +135,9 @@ function legend(id,r,i,n){$(id).innerHTML=['X','Y','Z'].map((a,k)=>`<span><i cla
 (function draw(){requestAnimationFrame(draw);if(!dirty)return;sides();if(!$('beer').hidden){dirty=false;return beer()}if(!$('run').hidden){dirty=false;return running()}if($('imu').hidden)return;dirty=false;colors();press();const r=rows[rows.length-1],t1=r?r[0]:0;view(r);
  $('im-r').textContent=r?deg(r[11]):'--';$('im-p').textContent=r?deg(r[12]):'--';$('im-y').textContent=r?deg(wrap(r[13]-yaw0)):'--';
  legend('im-l1',r,5,2);legend('im-l2',r,8,1);plot($('im-c0'),11,180,t1);plot($('im-c1'),5,1.5,t1);plot($('im-c2'),8,10,t1)})();
-setInterval(()=>{const s=last?performance.now()-last:0,old=s>2000;$('im-live').classList.toggle('old',old);if(on&&(heard.l>0||heard.r>0))state(fresh1('l')||fresh1('r')?linkText():'ไม่ได้รับค่าจากบอร์ดมา '+Math.round((performance.now()-Math.max(heard.l,heard.r))/1000)+' วินาที')},500);
+// The chosen side is silent but the other one is not: say so where the choice is made
+function hint(){const o=src==='l'?'r':'l',m=on&&!fresh1(src)&&fresh1(o);for(const i of['im-hint','br-hint']){$(i).hidden=!m;if(m)$(i).textContent=`เซ็นเซอร์${SIDE[src]}ไม่มีสัญญาณ แต่${SIDE[o]}มี เปิดบอร์ด${SIDE[src]} หรือเลือก${SIDE[o]}ด้านบน`}}
+setInterval(()=>{hint();if(on&&heard.l<0&&heard.r<0&&performance.now()-since>4000)state('ต่อ '+(dev?.name||'บอร์ด')+' แล้ว แต่ไม่มีค่าเข้ามา กดยกเลิกการเชื่อมต่อ ปิดเปิดบลูทูธของ iPhone แล้วต่อใหม่');const s=last?performance.now()-last:0,old=s>2000;$('im-live').classList.toggle('old',old);if(on&&(heard.l>0||heard.r>0))state(fresh1('l')||fresh1('r')?linkText():'ไม่ได้รับค่าจากบอร์ดมา '+Math.round((performance.now()-Math.max(heard.l,heard.r))/1000)+' วินาที')},500);
 let drag=null;const v3=$('im-3d');v3.onpointerdown=e=>{drag=[e.clientX,e.clientY];v3.setPointerCapture(e.pointerId)};
 v3.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag[0])*.01;el=Math.max(-1.5,Math.min(1.5,el+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];dirty=true};v3.onpointerup=v3.onpointercancel=()=>{drag=null};
 const redraw=()=>{dirty=true};addEventListener('resize',redraw);addEventListener('tab-shown',redraw);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redraw);ui()})();
