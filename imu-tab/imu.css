@@ -22,3 +22,4 @@ body[data-d=run]{--f:#0b6b4f}#run .ang b{font-size:36px;line-height:1.2}#run [hi
 @media(max-width:350px){#tabs button{font-size:11.5px!important}}
 .im-pick{display:flex;gap:10px;align-items:center;margin:6px 0 10px}.im-pick select{flex:1;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 #run .ang b.two{font-size:25px;line-height:1.75;white-space:nowrap}
+.im-wrong{border:2px solid #c62828;border-radius:12px;padding:12px 14px;margin:10px 0;line-height:1.45}.im-wrong[hidden]{display:none!important}.im-wrong b{display:block;font-size:18px}.im-wrong .btn{margin:10px 0 0!important}

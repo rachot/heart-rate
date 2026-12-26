@@ -134,7 +134,10 @@ function legend(id,r,i,n){$(id).innerHTML=['X','Y','Z'].map((a,k)=>`<span><i cla
  $('im-r').textContent=r?deg(r[11]):'--';$('im-p').textContent=r?deg(r[12]):'--';$('im-y').textContent=r?deg(wrap(r[13]-yaw0)):'--';
  legend('im-l1',r,5,2);legend('im-l2',r,8,1);plot($('im-c0'),11,180,t1);plot($('im-c1'),5,1.5,t1);plot($('im-c2'),8,10,t1)})();
 // The chosen side is silent but the other one is not: say so where the choice is made
-function hint(){const o=src==='l'?'r':'l',m=on&&!fresh1(src)&&fresh1(o);for(const i of['im-hint','br-hint']){$(i).hidden=!m;if(m)$(i).textContent=`เซ็นเซอร์${SIDE[src]}ไม่มีสัญญาณ แต่${SIDE[o]}มี เปิดบอร์ด${SIDE[src]} หรือเลือก${SIDE[o]}ด้านบน`}}
+// Only right-hand data and never any left: the phone is on uNR-Right, which cannot wake the left board
+const wrongBoard=()=>on&&heard.r>0&&heard.l<0&&performance.now()-since>2500&&!/left/i.test(dev?.name||'');
+for(const i of['im','br','rn'])$(i+'-left').onclick=()=>{const go=()=>{if(dev)disconnect();connect()};cal&&T.step==='run'&&T.reps.length?askFirst('เปลี่ยนบอร์ด และล้างผลที่นับไว้ใช่ไหม','เปลี่ยนบอร์ด',go):go()};
+function hint(){const wb=wrongBoard();for(const i of['im','br','rn'])$(i+'-wrong').hidden=!wb;const o=src==='l'?'r':'l',m=on&&!wb&&!fresh1(src)&&fresh1(o);for(const i of['im-hint','br-hint']){$(i).hidden=!m;if(m)$(i).textContent=`เซ็นเซอร์${SIDE[src]}ไม่มีสัญญาณ แต่${SIDE[o]}มี เปิดบอร์ด${SIDE[src]} หรือเลือก${SIDE[o]}ด้านบน`}}
 setInterval(()=>{hint();if(on&&heard.l<0&&heard.r<0&&performance.now()-since>4000)state('ต่อ '+(dev?.name||'บอร์ด')+' แล้ว แต่ไม่มีค่าเข้ามา กดยกเลิกการเชื่อมต่อ ปิดเปิดบลูทูธของ iPhone แล้วต่อใหม่');const s=last?performance.now()-last:0,old=s>2000;$('im-live').classList.toggle('old',old);if(on&&(heard.l>0||heard.r>0))state(fresh1('l')||fresh1('r')?linkText():'ไม่ได้รับค่าจากบอร์ดมา '+Math.round((performance.now()-Math.max(heard.l,heard.r))/1000)+' วินาที')},500);
 let drag=null;const v3=$('im-3d');v3.onpointerdown=e=>{drag=[e.clientX,e.clientY];v3.setPointerCapture(e.pointerId)};
 v3.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag[0])*.01;el=Math.max(-1.5,Math.min(1.5,el+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];dirty=true};v3.onpointerup=v3.onpointercancel=()=>{drag=null};
