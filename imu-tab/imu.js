@@ -1,27 +1,25 @@
 
 ;(()=>{ // IMU tab: uNR boards over BLE. uNR-Left also passes on uNR-Right. Packet format: src/ble_imu.h
-const $=i=>document.getElementById(i),SVC='95b2d622-a5ab-4c68-b4dc-0043c8845ce7',CHR='95b2d623-a5ab-4c68-b4dc-0043c8845ce7',CHR2='95b2d624-a5ab-4c68-b4dc-0043c8845ce7',SPAN=10000,D=180/Math.PI;
+const $=i=>document.getElementById(i),SVC='95b2d622-a5ab-4c68-b4dc-0043c8845ce7',CHR='95b2d623-a5ab-4c68-b4dc-0043c8845ce7',SPAN=10000,D=180/Math.PI;
 let dev=null,on=false,want=false,tries=0,rt=0,last=0,busy=false,rows=[],yaw0=0,az=-.6,el=.45,dirty=true;
 /*PRESS*/
 const state=t=>{$('im-state').textContent=$('br-state').textContent=$('rn-state').textContent=t},note=t=>{for(const i of['im-note','br-note','rn-note']){$(i).hidden=!t;$(i).textContent=t||''}};
-// Two sensors: 'l' and 'r'. src: the one that the IMU and beer tabs use. A board that passes on a second sensor is the left one, whatever name the phone remembers; else the name tells, else right
+// Two sensors: 'l' and 'r'. src: the one that the IMU and beer tabs use. Every packet says which one it is from
 const SIDE={l:'ซ้าย',r:'ขวา'},heard={l:-1e9,r:-1e9},fresh1=s=>performance.now()-heard[s]<1000,linkText=()=>'เชื่อมต่อแล้ว '+(dev?.name||'')+' · ซ้าย '+(fresh1('l')?'✓':'✗')+' · ขวา '+(fresh1('r')?'✓':'✗');
 let src='r';try{if(localStorage.getItem('imu:src')==='l')src='l'}catch{}
 const own=()=>src==='l'?':l':''; // each board has its own calibrations
 const wrap=a=>((a+180)%360+360)%360-180;
 // row: time, q wxyz, accel xyz, gyro xyz, roll, pitch, yaw
-const fromL=ev=>onData(ev,'l'),fromR=ev=>onData(ev,'r');let since=0;
-function onData(ev,side){const d=ev.target.value;if(d.byteLength<20)return;const v=i=>d.getInt16(i*2,true),q=[0,1,2,3].map(i=>v(i)/30000),[w,x,y,z]=q,now=performance.now(),g=[v(7)/50,v(8)/50,v(9)/50];
+let since=0;
+function onData(ev){const d=ev.target.value;if(d.byteLength<20)return;const v=i=>d.getInt16(i*2,true),q=[0,1,2,3].map(i=>v(i)/30000),[w,x,y,z]=q,now=performance.now(),g=[v(7)/50,v(8)/50,v(9)/50],side=v(9)&1?'r':'l';
  heard[side]=now;runFeed(side,now,q,g);if(side!==src)return;
  rows.push([now,...q,v(4)/1000,v(5)/1000,v(6)/1000,v(7)/50,v(8)/50,v(9)/50,Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y))*D,Math.asin(Math.max(-1,Math.min(1,2*(w*y-z*x))))*D,Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))*D]);
  feed(now,q,g);sipFeed(now,q,g);
  while(rows.length&&rows[0][0]<now-SPAN)rows.shift();last=now;dirty=true}
 function ui(){for(const i of['im-conn','br-conn','rn-conn']){$(i).textContent=dev?'ยกเลิกการเชื่อมต่อ':'เชื่อมต่อบอร์ด IMU';$(i).className='btn'+(dev?' q':'')}dirty=true}
-async function link(){const d=dev,g=await d.gatt.connect(),sv=await g.getPrimaryService(SVC),cs=[await sv.getCharacteristic(CHR)];try{cs.push(await sv.getCharacteristic(CHR2))}catch{} // only uNR-Left has the second one
+async function link(){const d=dev,g=await d.gatt.connect(),c=await(await g.getPrimaryService(SVC)).getCharacteristic(CHR),E='characteristicvaluechanged';
  if(dev!==d){try{d.gatt.disconnect()}catch{}return} // cancelled meanwhile
- const own1=cs[1]||/left/i.test(d.name||'')?fromL:fromR,E='characteristicvaluechanged';
- for(const[i,c]of cs.entries()){c.removeEventListener(E,fromL);c.removeEventListener(E,fromR);c.addEventListener(E,i?fromR:own1);
-  if(!i)await c.startNotifications();else try{await Promise.race([c.startNotifications(),new Promise(z=>setTimeout(z,4000))])}catch{}} // the left sensor must work even if this one does not
+ c.removeEventListener(E,onData);c.addEventListener(E,onData);await c.startNotifications();
  if(dev!==d)return;since=performance.now();heard.l=heard.r=-1e9;on=want=true;tries=0;last=0;state('เชื่อมต่อแล้ว รอค่าแรก');ui()}
 function retry(){clearTimeout(rt);if(!want||!dev)return;state('หลุดจากบอร์ด กำลังต่อใหม่…');rt=setTimeout(async()=>{if(!want||on)return;try{await link()}catch{tries++;retry()}},Math.min(15000,1000*2**tries))}
 async function connect(){if(busy)return;
