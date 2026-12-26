@@ -2,13 +2,14 @@
 // Test mode forgets its count; real use is written to this phone after every sip.
 const S=new SipTracker(),BK={cal:'beer:cal',now:'beer:now',log:'beer:log'};
 const bGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},bPut=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));return true}catch{note('บันทึกลงเครื่องไม่ได้ พื้นที่อาจเต็ม');return false}};
-let bCal=false,bT=0,bTest=[],bKey='',bSaved=bGet(BK.cal),bLog=bGet(BK.log),B=bGet(BK.now); // B: {start, sips:[[time,seconds,glass]], glass}
-if(!vec(bSaved?.rest,3)||!vec(bSaved?.drink,3))bSaved=null;if(!Array.isArray(bLog))bLog=[];if(!B||!Number.isFinite(B.start)||!Array.isArray(B.sips)||!(B.glass>=1))B=null;
-if(bSaved)S.load(bSaved);
+let bCal=false,bT=0,bTest=[],bKey='',bSaved=null,bLog=bGet(BK.log),B=bGet(BK.now); // B: {start, sips:[[time,seconds,glass]], glass}
+if(!Array.isArray(bLog))bLog=[];if(!B||!Number.isFinite(B.start)||!Array.isArray(B.sips)||!(B.glass>=1))B=null;
+function bLoad(){bSaved=bGet(BK.cal+own());if(!vec(bSaved?.rest,3)||!vec(bSaved?.drink,3))bSaved=null;bTest=[];bKey='';if(bSaved)S.load(bSaved);else S.reset()}
+bLoad();
 const inGlass=()=>B.sips.filter(s=>s[2]===B.glass).length,bAwake=()=>bCal||!!B;
 function sipFeed(t,q,gyro){if(!bCal&&(!bSaved||N||!B&&$('beer').hidden))return;if(t-bT>1000)S.gap();bT=t;const e=S.update(t,q,gyro);
  if(e==='arm'){S.waitUntil=t+3000;beep(660)}
- else if(e==='press'){beep(880,2);bCal=false;bSaved={...S.save(),at:Date.now()};bPut(BK.cal,bSaved);if(!B)relax()}
+ else if(e==='press'){beep(880,2);bCal=false;bSaved={...S.save(),at:Date.now()};bPut(BK.cal+own(),bSaved);if(!B)relax()}
  else if(e==='sip'){if(B){B.sips.push([Date.now(),+S.last.toFixed(1),B.glass]);bPut(BK.now,B)}else{bTest.push(S.last);beep(990)}}}
 function bStop(){if(!bCal)return;bCal=false;if(bSaved)S.load(bSaved);else S.reset();if(!B)relax();dirty=true}
 $('br-conn').onclick=()=>$('im-conn').click();

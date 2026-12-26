@@ -1,19 +1,24 @@
 
-;(()=>{ // IMU tab: BMI160-IMU board over BLE. Packet format: src/ble_imu.h
-const $=i=>document.getElementById(i),SVC='95b2d622-a5ab-4c68-b4dc-0043c8845ce7',CHR='95b2d623-a5ab-4c68-b4dc-0043c8845ce7',SPAN=10000,D=180/Math.PI;
+;(()=>{ // IMU tab: uNR boards over BLE. uNR-Left also passes on uNR-Right. Packet format: src/ble_imu.h
+const $=i=>document.getElementById(i),SVC='95b2d622-a5ab-4c68-b4dc-0043c8845ce7',CHR='95b2d623-a5ab-4c68-b4dc-0043c8845ce7',CHR2='95b2d624-a5ab-4c68-b4dc-0043c8845ce7',SPAN=10000,D=180/Math.PI;
 let dev=null,on=false,want=false,tries=0,rt=0,last=0,busy=false,rows=[],yaw0=0,az=-.6,el=.45,dirty=true;
 /*PRESS*/
 const state=t=>{$('im-state').textContent=$('br-state').textContent=$('rn-state').textContent=t},note=t=>{for(const i of['im-note','br-note','rn-note']){$(i).hidden=!t;$(i).textContent=t||''}};
+// Two sensors: 'l' and 'r'. src: the one that the IMU and beer tabs use. A board without a side in its name counts as right
+const SIDE={l:'ซ้าย',r:'ขวา'},heard={l:-1e9,r:-1e9},sideOf=c=>c.uuid===CHR2?'r':/left/i.test(dev?.name||'')?'l':'r',fresh1=s=>performance.now()-heard[s]<1000,linkText=()=>'เชื่อมต่อแล้ว '+(dev?.name||'')+' · ซ้าย '+(fresh1('l')?'✓':'✗')+' · ขวา '+(fresh1('r')?'✓':'✗');
+let src='r';try{if(localStorage.getItem('imu:src')==='l')src='l'}catch{}
+const own=()=>src==='l'?':l':''; // each board has its own calibrations
 const wrap=a=>((a+180)%360+360)%360-180;
 // row: time, q wxyz, accel xyz, gyro xyz, roll, pitch, yaw
-function onData(ev){const d=ev.target.value;if(d.byteLength<20)return;const v=i=>d.getInt16(i*2,true),q=[0,1,2,3].map(i=>v(i)/30000),[w,x,y,z]=q,now=performance.now();
+function onData(ev){const d=ev.target.value;if(d.byteLength<20)return;const v=i=>d.getInt16(i*2,true),q=[0,1,2,3].map(i=>v(i)/30000),[w,x,y,z]=q,now=performance.now(),side=sideOf(ev.target),g=[v(7)/50,v(8)/50,v(9)/50];
+ heard[side]=now;runFeed(side,now,q,g);if(side!==src)return;
  rows.push([now,...q,v(4)/1000,v(5)/1000,v(6)/1000,v(7)/50,v(8)/50,v(9)/50,Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y))*D,Math.asin(Math.max(-1,Math.min(1,2*(w*y-z*x))))*D,Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))*D]);
- {const g=rows[rows.length-1].slice(8,11);feed(now,q,g);sipFeed(now,q,g);runFeed(now,q,g)}
- while(rows.length&&rows[0][0]<now-SPAN)rows.shift();if(!last||now-last>2000)state('เชื่อมต่อแล้ว '+(dev?.name||''));last=now;dirty=true}
+ feed(now,q,g);sipFeed(now,q,g);
+ while(rows.length&&rows[0][0]<now-SPAN)rows.shift();last=now;dirty=true}
 function ui(){for(const i of['im-conn','br-conn','rn-conn']){$(i).textContent=dev?'ยกเลิกการเชื่อมต่อ':'เชื่อมต่อบอร์ด IMU';$(i).className='btn'+(dev?' q':'')}dirty=true}
-async function link(){const d=dev,g=await d.gatt.connect(),c=await(await g.getPrimaryService(SVC)).getCharacteristic(CHR);
+async function link(){const d=dev,g=await d.gatt.connect(),sv=await g.getPrimaryService(SVC),cs=[await sv.getCharacteristic(CHR)];try{cs.push(await sv.getCharacteristic(CHR2))}catch{} // only uNR-Left has the second one
  if(dev!==d){try{d.gatt.disconnect()}catch{}return} // cancelled meanwhile
- c.removeEventListener('characteristicvaluechanged',onData);c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications();on=want=true;tries=0;last=0;state('เชื่อมต่อแล้ว รอค่าแรก');ui()}
+ for(const c of cs){c.removeEventListener('characteristicvaluechanged',onData);c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications()}on=want=true;tries=0;last=0;state('เชื่อมต่อแล้ว รอค่าแรก');ui()}
 function retry(){clearTimeout(rt);if(!want||!dev)return;state('หลุดจากบอร์ด กำลังต่อใหม่…');rt=setTimeout(async()=>{if(!want||on)return;try{await link()}catch{tries++;retry()}},Math.min(15000,1000*2**tries))}
 async function connect(){if(busy)return;
  if(!window.isSecureContext)return note('หน้านี้ต้องเปิดผ่าน https:// ถึงจะใช้บลูทูธได้');
@@ -24,11 +29,14 @@ async function connect(){if(busy)return;
   dev=d;state('กำลังเชื่อมต่อ '+(d.name||'')+'…');ui();await link()}
  catch(e){if(!on){const d=dev;dev=null;want=false;try{d?.gatt?.disconnect()}catch{}state('ยังไม่ได้เชื่อมต่อบอร์ด');ui();note(e?.name==='NotFoundError'?'ไม่ได้เลือกบอร์ด เช็กว่าบอร์ดมีไฟ และไม่มีเครื่องอื่นต่ออยู่ แล้วลองใหม่':'ต่อไม่สำเร็จ ลองใหม่อีกครั้ง ('+(e?.name||'Error')+')')}}
  busy=false}
-function disconnect(){stopCal();bStop();rStop();want=on=false;clearTimeout(rt);const d=dev;dev=null;try{d?.gatt?.disconnect()}catch{}rows=[];last=0;dirty=true;state('ยกเลิกการเชื่อมต่อแล้ว');ui()}
+function disconnect(){stopCal();bStop();rStop();want=on=false;clearTimeout(rt);const d=dev;dev=null;try{d?.gatt?.disconnect()}catch{}rows=[];last=0;heard.l=heard.r=-1e9;dirty=true;state('ยกเลิกการเชื่อมต่อแล้ว');ui()}
 $('im-conn').onclick=()=>!dev?connect():T.step==='run'&&cal?askFirst('ยกเลิกการเชื่อมต่อ และล้างผลที่นับไว้ใช่ไหม','ยกเลิกการเชื่อมต่อ',()=>{if(dev)disconnect()}):disconnect();
 
 // Exercise calibration and tracking; the maths is in tools/press.js. GET, WAIT: ms to get ready for pose 1 and pose 2
 let T=new PressTracker();const GET=()=>elbow()?5000:10000,WAIT=()=>elbow()?10000:3000;
+function useSide(s){if(s===src)return;if(cal)stopCal();src=s;try{localStorage.setItem('imu:src',s)}catch{}rows=[];last=0;read();bLoad();dirty=true}
+for(const i of['im-src','br-src'])$(i).onchange=()=>{const s=$(i).value;if(!cal||T.step!=='run')return useSide(s);$(i).value=src;askFirst('เปลี่ยนข้างเซ็นเซอร์ และล้างผลที่นับไว้ใช่ไหม','เปลี่ยนข้าง',()=>useSide(s))};
+function sides(){for(const i of['im-src','br-src']){if(document.activeElement!==$(i)||$(i).value===src)$(i).value=src;$(i).disabled=bCal||!!B}}
 let cal=false,tnow=0,gap=false,audio=null,lock=null;
 const askFirst=(...detail)=>dispatchEvent(new CustomEvent('ask-first',{detail}));
 const beep=(f,n=1)=>{if(audio?.state!=='running')return;for(let i=0;i<n;i++){const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.2;o.frequency.value=f;g.gain.value=.2;o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.12)}};
@@ -38,8 +46,8 @@ function relax(){if(!busyNow())lock?.release().catch(()=>{})}
 function sound(){try{audio??=new(window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}}
 // Saved calibration per exercise, on this phone only
 const KEY='imu-cal:',vec=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);let saved=null,failed=false;
-function read(){try{const s=JSON.parse(localStorage.getItem(KEY+ex));saved=s&&vec(s.axis,3)&&vec(s.down,3)&&(elbow()||s.range>=12)?s:null}catch{saved=null}}
-function store(){const s={...T.save(),at:Date.now()};try{localStorage.setItem(KEY+ex,JSON.stringify(s));saved=s;failed=false}catch{failed=true}}
+function read(){try{const s=JSON.parse(localStorage.getItem(KEY+ex+own()));saved=s&&vec(s.axis,3)&&vec(s.down,3)&&(elbow()||s.range>=12)?s:null}catch{saved=null}}
+function store(){const s={...T.save(),at:Date.now()};try{localStorage.setItem(KEY+ex+own(),JSON.stringify(s));saved=s;failed=false}catch{failed=true}}
 function startCal(quick){cal=true;gap=false;tnow=performance.now();if(quick)T.load(saved);else T.reset();T.waitUntil=tnow+(quick?10000:GET());sound();awake();dirty=true}
 function stopCal(){cal=gap=false;T.reset();relax();dirty=true}
 function feed(t,q,gyro){if(!cal)return;if(t-tnow>1000){T.gap();gap=T.step==='run'}tnow=t;const e=T.update(t,q,gyro);
@@ -120,10 +128,10 @@ function view(r){const[g,w,h]=ctx($('im-3d')),S=Math.min(w,h)*.28,ca=Math.cos(az
  const top=dot(rot(q,[0,0,1]),F)>0,chip=()=>box(.28,.28,.06,.18,C.chip);axes.filter(x=>dot(x.v,F)<0).forEach(arrow);if(!top)chip();box(1,.7,-.06,.06,C.pcb);if(top)chip();axes.filter(x=>dot(x.v,F)>=0).forEach(arrow)}
 const deg=v=>(Math.abs(v)<.05?0:v).toFixed(1)+'°';
 function legend(id,r,i,n){$(id).innerHTML=['X','Y','Z'].map((a,k)=>`<span><i class="key" style="background:var(--s${k+1})"></i>${a} <b>${r?r[i+k].toFixed(n):'--'}</b></span>`).join('')}
-(function draw(){requestAnimationFrame(draw);if(!dirty)return;if(!$('beer').hidden){dirty=false;return beer()}if(!$('run').hidden){dirty=false;return running()}if($('imu').hidden)return;dirty=false;colors();press();const r=rows[rows.length-1],t1=r?r[0]:0;view(r);
+(function draw(){requestAnimationFrame(draw);if(!dirty)return;sides();if(!$('beer').hidden){dirty=false;return beer()}if(!$('run').hidden){dirty=false;return running()}if($('imu').hidden)return;dirty=false;colors();press();const r=rows[rows.length-1],t1=r?r[0]:0;view(r);
  $('im-r').textContent=r?deg(r[11]):'--';$('im-p').textContent=r?deg(r[12]):'--';$('im-y').textContent=r?deg(wrap(r[13]-yaw0)):'--';
  legend('im-l1',r,5,2);legend('im-l2',r,8,1);plot($('im-c0'),11,180,t1);plot($('im-c1'),5,1.5,t1);plot($('im-c2'),8,10,t1)})();
-setInterval(()=>{const s=last?performance.now()-last:0,old=s>2000;$('im-live').classList.toggle('old',old);if(old&&on)state('ไม่ได้รับค่าจากบอร์ดมา '+Math.round(s/1000)+' วินาที')},1000);
+setInterval(()=>{const s=last?performance.now()-last:0,old=s>2000;$('im-live').classList.toggle('old',old);if(on&&(heard.l>0||heard.r>0))state(fresh1('l')||fresh1('r')?linkText():'ไม่ได้รับค่าจากบอร์ดมา '+Math.round((performance.now()-Math.max(heard.l,heard.r))/1000)+' วินาที')},500);
 let drag=null;const v3=$('im-3d');v3.onpointerdown=e=>{drag=[e.clientX,e.clientY];v3.setPointerCapture(e.pointerId)};
 v3.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag[0])*.01;el=Math.max(-1.5,Math.min(1.5,el+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];dirty=true};v3.onpointerup=v3.onpointercancel=()=>{drag=null};
 const redraw=()=>{dirty=true};addEventListener('resize',redraw);addEventListener('tab-shown',redraw);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redraw);ui()})();
