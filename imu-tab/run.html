@@ -2,13 +2,14 @@
 <div class="field"><div class="in"><h2>วิ่ง</h2><p id="rn-state" role="status">ยังไม่ได้เชื่อมต่อบอร์ด</p></div></div>
 <div class="in"><p class="im-note" id="rn-note" role="alert" hidden></p>
 <button class="btn" id="rn-conn">เชื่อมต่อบอร์ด IMU</button>
+<label id="rn-pl">ติดเซ็นเซอร์ที่ <select id="rn-place"><option value="wrist">ข้อมือขวา</option><option value="leg">ต้นขาขวา</option></select></label>
 <div class="im-step" role="status"><b id="rn-title"></b><span id="rn-text"></span><div class="im-bar" id="rn-bar" hidden><i></i></div></div>
-<svg id="rn-pose" class="fig im-pose" viewBox="0 0 220 170" role="img" aria-label="ภาพขาขวา"></svg>
-<div class="ang" id="rn-tiles"><div>ก้าว/นาที<b id="rn-v0">--</b></div><div>ก้าวทั้งหมด<b id="rn-v1">--</b></div><div>ยกเข่า<b id="rn-v2">--</b></div></div>
+<svg id="rn-pose" class="fig im-pose" viewBox="0 0 220 170" role="img" aria-label="ภาพคนวิ่ง"></svg>
+<div class="ang" id="rn-tiles"><div>ก้าว/นาที<b id="rn-v0">--</b></div><div>ก้าวทั้งหมด<b id="rn-v1">--</b></div><div><span id="rn-l2"></span><b id="rn-v2">--</b></div></div>
 <p id="rn-time" hidden></p>
 <button class="btn" id="rn-main"></button>
 <button class="btn q" id="rn-zero">นับใหม่จาก 0</button>
 <button class="btn q" id="rn-cal"></button>
-<p class="soft">เซ็นเซอร์อยู่ขาขวาข้างเดียว จำนวนก้าวจึงคิดจากก้าวขาขวา × 2 มุมยกเข่าเป็นค่าประมาณ วัดระยะทาง ความเร็ว และขาซ้ายไม่ได้</p>
-<div id="rn-hist" hidden><h2>ประวัติ</h2><table class="im-tab"><thead><tr><th>วันที่</th><th>เวลาวิ่ง</th><th>ก้าว</th><th>ก้าว/นาที</th><th>ยกเข่า</th></tr></thead><tbody id="rn-rows"></tbody></table>
+<p class="soft">เซ็นเซอร์อยู่ข้างเดียว จึงนับ 1 รอบเป็น 2 ก้าว มุมเป็นค่าประมาณ วัดระยะทางและความเร็วไม่ได้ ถ้าติดที่ข้อมือ ต้องแกว่งแขน การจับราวหรือถือมือถือด้วยมือขวาจะทำให้นับขาด</p>
+<div id="rn-hist" hidden><h2>ประวัติ</h2><table class="im-tab"><thead><tr><th>วันที่</th><th>เวลาวิ่ง</th><th>ก้าว</th><th>ก้าว/นาที</th><th>มุม</th></tr></thead><tbody id="rn-rows"></tbody></table>
 <button class="btn q" id="rn-wipe">ลบประวัติทั้งหมด</button></div></div></div>

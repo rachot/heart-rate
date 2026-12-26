@@ -20,3 +20,4 @@ body[data-d=imu]{--f:#34508f}#tabs{grid-template-columns:repeat(8,1fr);gap:2px}#
 body[data-d=beer]{--f:#8f5500}#beer .ang b{font-size:36px;line-height:1.2}#beer [hidden]{display:none!important}#br-time{margin:8px 0 0}
 body[data-d=run]{--f:#0b6b4f}#run .ang b{font-size:36px;line-height:1.2}#run [hidden]{display:none!important}#rn-time{margin:8px 0 0}
 @media(max-width:350px){#tabs button{font-size:11.5px!important}}
+#rn-pl{display:flex;gap:10px;align-items:center;margin:6px 0 10px}#rn-place{flex:1;min-width:0;font:inherit;min-height:44px;padding:0 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
